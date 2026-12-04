@@ -6,6 +6,47 @@ export default function Home() {
   const [content, setContent] = useState("");
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatedPrompt, setGeneratedPrompt] = useState("");
+
+  async function handleGenerate() {
+    if (!content.trim()) {
+      setStatus("error");
+      setMessage("Tulis prompt dulu sebelum membuat motion.");
+      return;
+    }
+
+    setIsGenerating(true);
+    setGeneratedPrompt("");
+    setStatus("idle");
+    setMessage("Membuat motion dari prompt kamu...");
+
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: content.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Gagal menghubungi server.");
+      }
+
+      setGeneratedPrompt(data.prompt ?? content.trim());
+      setStatus("success");
+      setMessage(
+        data.message ??
+          "Prompt diterima. Backend AI belum terhubung, jadi video belum bisa dibuat.",
+      );
+    } catch {
+      setStatus("error");
+      setMessage(
+        "Gagal menghubungi server. Coba lagi, atau periksa koneksi internet kamu.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
 
   async function pasteFromClipboard() {
     try {
@@ -33,7 +74,7 @@ export default function Home() {
   }
 
   return (
-    <main className="relative min-h-full overflow-hidden bg-[#080808] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-[#080808] text-white">
       <div className="pointer-events-none absolute left-1/2 top-[-180px] h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[100px]" />
 
       <nav className="relative mx-auto flex h-20 max-w-6xl items-center justify-between px-6">
@@ -115,11 +156,28 @@ export default function Home() {
         {content && (
           <button
             type="button"
-            className="mt-5 rounded-xl border border-white/10 bg-white/[0.06] px-6 py-3 text-sm font-semibold transition hover:border-violet-400/40 hover:bg-violet-500/10"
-            onClick={() => setMessage("Prompt siap digunakan untuk membuat motion.")}
+            disabled={isGenerating}
+            className="mt-5 rounded-xl border border-white/10 bg-white/[0.06] px-6 py-3 text-sm font-semibold transition hover:border-violet-400/40 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={handleGenerate}
           >
-            Buat Motion
+            {isGenerating ? "Membuat motion..." : "Buat Motion"}
           </button>
+        )}
+
+        {generatedPrompt && (
+          <div className="mt-6 w-full rounded-2xl border border-white/10 bg-white/[0.035] p-5 text-left">
+            <p className="text-xs font-medium uppercase tracking-wide text-violet-300">
+              Prompt kamu
+            </p>
+            <p className="mt-2 text-sm leading-6 text-white/80">
+              {generatedPrompt}
+            </p>
+            <p className="mt-3 text-xs leading-5 text-white/50">
+              Status: masuk antrean. Backend AI belum terhubung, jadi video
+              belum bisa dibuat — langkah berikutnya adalah menyambungkan
+              backend generatornya.
+            </p>
+          </div>
         )}
       </section>
     </main>
