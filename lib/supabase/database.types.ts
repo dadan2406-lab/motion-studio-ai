@@ -25,6 +25,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      projects: {
+        Row: {
+          id: string;
+          user_id: string;
+          title: string;
+          prompt: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          title: string;
+          prompt: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          title?: string;
+          prompt?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       motions: {
         Row: {
           id: string;
