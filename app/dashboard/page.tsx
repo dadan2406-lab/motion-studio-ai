@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { LogoutButton } from "./logout-button";
 
 type Project = {
   id: string;
@@ -234,9 +235,12 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen bg-black text-white p-8">
-      <h1 className="text-4xl font-bold">
-        Motion Studio AI Dashboard
-      </h1>
+      <header className="flex items-start justify-between gap-4">
+        <h1 className="text-4xl font-bold">
+          Motion Studio AI Dashboard
+        </h1>
+        <LogoutButton />
+      </header>
 
       <p className="mt-4 text-gray-400">
         Buat project motion pertama Anda.
