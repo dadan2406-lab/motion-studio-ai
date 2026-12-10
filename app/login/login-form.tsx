@@ -25,8 +25,7 @@ export default function LoginForm() {
       const { error: signInError } = await supabase.auth.signInWithOtp({
         email: email.trim(),
         options: {
-          emailRedirectTo:
-            "https://motion-studio-33pkjcl9w-dadan5.vercel.app/auth/callback",
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
 
