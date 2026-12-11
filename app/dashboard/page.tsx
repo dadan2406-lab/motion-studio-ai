@@ -2,14 +2,38 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "./logout-button";
+
+type StoryboardScene = {
+  scene: number;
+  title: string;
+  description: string;
+};
 
 type Project = {
   id: string;
   title: string;
   prompt: string;
+  storyboard: StoryboardScene[];
   created_at: string;
 };
+
+function parseStoryboard(value: Json | null): StoryboardScene[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(
+    (scene): scene is StoryboardScene =>
+      typeof scene === "object" &&
+      scene !== null &&
+      !Array.isArray(scene) &&
+      typeof scene.scene === "number" &&
+      typeof scene.title === "string" &&
+      typeof scene.description === "string",
+  );
+}
 
 type ProjectsResult =
   | { data: Project[]; error: null }
@@ -32,7 +56,7 @@ async function fetchProjects(): Promise<ProjectsResult> {
 
     const { data, error } = await supabase
       .from("projects")
-      .select("id, title, prompt, created_at")
+      .select("id, title, prompt, storyboard, created_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
 
@@ -44,7 +68,13 @@ async function fetchProjects(): Promise<ProjectsResult> {
       throw new Error("Project gagal dimuat.");
     }
 
-    return { data, error: null };
+    return {
+      data: data.map((project) => ({
+        ...project,
+        storyboard: parseStoryboard(project.storyboard),
+      })),
+      error: null,
+    };
   } catch (error) {
     return {
       data: null,
@@ -63,6 +93,9 @@ export default function DashboardPage() {
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [isUpdatingProject, setIsUpdatingProject] = useState(false);
+  const [isGeneratingStoryboard, setIsGeneratingStoryboard] = useState(false);
+  const [storyboardError, setStoryboardError] = useState("");
+  const [storyboardMessage, setStoryboardMessage] = useState("");
 
   useEffect(() => {
     let isActive = true;
@@ -111,6 +144,7 @@ export default function DashboardPage() {
     const { error } = await supabase.from("projects").insert({
       title,
       prompt,
+      storyboard: [],
       user_id: user.id,
     });
 
@@ -130,16 +164,20 @@ export default function DashboardPage() {
     setTitle(project.title);
     setPrompt(project.prompt);
     setEditingProjectId(project.id);
+    setStoryboardError("");
+    setStoryboardMessage("");
   }
 
   function cancelEdit() {
     setTitle("");
     setPrompt("");
     setEditingProjectId(null);
+    setStoryboardError("");
+    setStoryboardMessage("");
   }
 
   async function updateProject() {
-    if (!editingProjectId) {
+    if (!editingProjectId || isGeneratingStoryboard) {
       return;
     }
 
@@ -189,6 +227,94 @@ export default function DashboardPage() {
     }
   }
 
+  async function generateStoryboard() {
+    if (!editingProjectId) {
+      return;
+    }
+
+    const normalizedPrompt = prompt.trim();
+    if (!normalizedPrompt) {
+      setStoryboardError("Tulis prompt sebelum membuat storyboard.");
+      setStoryboardMessage("");
+      return;
+    }
+
+    setIsGeneratingStoryboard(true);
+    setStoryboardError("");
+    setStoryboardMessage("Menyusun storyboard...");
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) {
+        throw userError;
+      }
+
+      if (!user) {
+        throw new Error("Silakan login untuk membuat storyboard.");
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 800));
+
+      const storyboard: StoryboardScene[] = [
+        {
+          scene: 1,
+          title: "Scene 1",
+          description: `Opening shot memperkenalkan suasana dan elemen utama dari ide: ${normalizedPrompt}`,
+        },
+        {
+          scene: 2,
+          title: "Scene 2",
+          description: `Kamera mengikuti aksi utama dari prompt "${normalizedPrompt}" dengan gerakan yang dinamis.`,
+        },
+        {
+          scene: 3,
+          title: "Scene 3",
+          description:
+            "Adegan ditutup dengan komposisi hero yang kuat, lalu kamera menjauh perlahan untuk akhir sinematik.",
+        },
+      ];
+
+      const { data, error } = await supabase
+        .from("projects")
+        .update({ title, prompt: normalizedPrompt, storyboard })
+        .eq("id", editingProjectId)
+        .eq("user_id", user.id)
+        .select("id")
+        .maybeSingle();
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data) {
+        throw new Error("Project tidak ditemukan atau tidak dapat diperbarui.");
+      }
+
+      setPrompt(normalizedPrompt);
+      setProjects((currentProjects) =>
+        currentProjects.map((project) =>
+          project.id === editingProjectId
+            ? { ...project, title, prompt: normalizedPrompt, storyboard }
+            : project,
+        ),
+      );
+      setStoryboardMessage("Storyboard berhasil dibuat dan disimpan.");
+    } catch (error) {
+      setStoryboardError(
+        error instanceof Error
+          ? `Storyboard gagal disimpan: ${error.message}`
+          : "Storyboard gagal disimpan.",
+      );
+      setStoryboardMessage("");
+    } finally {
+      setIsGeneratingStoryboard(false);
+    }
+  }
+
   async function deleteProject(projectId: string) {
     setDeletingProjectId(projectId);
     setDeleteError("");
@@ -233,6 +359,9 @@ export default function DashboardPage() {
     }
   }
 
+  const editingProject =
+    projects.find((project) => project.id === editingProjectId) ?? null;
+
   return (
     <main className="min-h-screen bg-black text-white p-8">
       <header className="flex items-start justify-between gap-4">
@@ -252,6 +381,7 @@ export default function DashboardPage() {
           placeholder="Nama Project"
           className="w-full rounded border border-gray-700 bg-gray-900 p-3"
           value={title}
+          disabled={isGeneratingStoryboard}
           onChange={(e) => setTitle(e.target.value)}
         />
 
@@ -259,12 +389,13 @@ export default function DashboardPage() {
           placeholder="Masukkan prompt motion..."
           className="w-full rounded border border-gray-700 bg-gray-900 p-3 h-40"
           value={prompt}
+          disabled={isGeneratingStoryboard}
           onChange={(e) => setPrompt(e.target.value)}
         />
 
         <button
           type="button"
-          disabled={isUpdatingProject}
+          disabled={isUpdatingProject || isGeneratingStoryboard}
           className="rounded bg-blue-600 px-6 py-3 hover:bg-blue-700"
           onClick={() => void (editingProjectId ? updateProject() : saveProject())}
         >
@@ -277,12 +408,65 @@ export default function DashboardPage() {
         {editingProjectId && (
           <button
             type="button"
-            disabled={isUpdatingProject}
+            disabled={isUpdatingProject || isGeneratingStoryboard}
             className="ml-3 rounded border border-gray-600 px-6 py-3 hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
             onClick={cancelEdit}
           >
             Batal Edit
           </button>
+        )}
+        {editingProject && (
+          <section className="rounded border border-gray-700 bg-gray-900 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">Storyboard tersimpan</h2>
+              <button
+                type="button"
+                disabled={isGeneratingStoryboard || isUpdatingProject}
+                className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void generateStoryboard()}
+              >
+                {isGeneratingStoryboard ? "Generating..." : "Generate Storyboard"}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Generator storyboard saat ini menggunakan simulasi.
+            </p>
+            {storyboardError ? (
+              <p className="mt-3 text-sm text-red-400" role="alert">
+                {storyboardError}
+              </p>
+            ) : storyboardMessage ? (
+              <p
+                className={`mt-3 text-sm ${
+                  isGeneratingStoryboard ? "text-gray-400" : "text-emerald-400"
+                }`}
+                role="status"
+              >
+                {storyboardMessage}
+              </p>
+            ) : null}
+            {editingProject.storyboard.length > 0 ? (
+              <ol className="mt-4 space-y-3">
+                {editingProject.storyboard.map((scene) => (
+                  <li
+                    key={scene.scene}
+                    className="rounded border border-gray-700 p-3"
+                  >
+                    <h3 className="font-medium">
+                      Scene {scene.scene}: {scene.title}
+                    </h3>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-gray-300">
+                      {scene.description}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-3 text-sm text-gray-400">
+                Belum ada storyboard untuk project ini.
+              </p>
+            )}
+          </section>
         )}
       </div>
 
@@ -319,15 +503,23 @@ export default function DashboardPage() {
                   <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
-                      disabled={isUpdatingProject || deletingProjectId !== null}
+                      disabled={
+                        isUpdatingProject ||
+                        isGeneratingStoryboard ||
+                        deletingProjectId !== null
+                      }
                       onClick={() => editProject(project)}
                       className="rounded border border-blue-500/40 px-3 py-1 text-sm text-blue-300 transition hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Edit
+                      Buka / Edit
                     </button>
                     <button
                       type="button"
-                      disabled={deletingProjectId !== null || isUpdatingProject}
+                      disabled={
+                        deletingProjectId !== null ||
+                        isUpdatingProject ||
+                        isGeneratingStoryboard
+                      }
                       onClick={() => void deleteProject(project.id)}
                       className="rounded border border-red-500/40 px-3 py-1 text-sm text-red-300 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >

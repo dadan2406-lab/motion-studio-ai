@@ -1,3 +1,11 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
 export type Database = {
   public: {
     Tables: {
@@ -31,6 +39,7 @@ export type Database = {
           user_id: string;
           title: string;
           prompt: string;
+          storyboard: Json | null;
           created_at: string;
         };
         Insert: {
@@ -38,6 +47,7 @@ export type Database = {
           user_id: string;
           title: string;
           prompt: string;
+          storyboard?: Json | null;
           created_at?: string;
         };
         Update: {
@@ -45,6 +55,7 @@ export type Database = {
           user_id?: string;
           title?: string;
           prompt?: string;
+          storyboard?: Json | null;
           created_at?: string;
         };
         Relationships: [];

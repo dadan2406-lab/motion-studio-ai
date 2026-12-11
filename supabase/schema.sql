@@ -18,6 +18,7 @@ create table if not exists public.projects (
   user_id uuid not null references auth.users (id) on delete cascade,
   title text not null,
   prompt text not null,
+  storyboard jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -32,7 +33,7 @@ alter table public.projects enable row level security;
 
 grant select, update on public.profiles to authenticated;
 grant select, insert, delete on public.motions to authenticated;
-grant select, insert, delete on public.projects to authenticated;
+grant select, insert, update, delete on public.projects to authenticated;
 
 drop policy if exists "Users can view their own profile" on public.profiles;
 create policy "Users can view their own profile"
@@ -68,6 +69,12 @@ create policy "Users can view their own projects"
 drop policy if exists "Users can create their own projects" on public.projects;
 create policy "Users can create their own projects"
   on public.projects for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update their own projects" on public.projects;
+create policy "Users can update their own projects"
+  on public.projects for update to authenticated
+  using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete their own projects" on public.projects;
