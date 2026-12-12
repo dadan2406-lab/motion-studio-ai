@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "./logout-button";
@@ -501,6 +502,12 @@ export default function DashboardPage() {
                 <div className="flex items-start justify-between gap-4">
                   <h3 className="font-semibold">{project.title}</h3>
                   <div className="flex shrink-0 gap-2">
+                    <Link
+                      href={`/dashboard/project/${project.id}`}
+                      className="rounded border border-violet-500/40 px-3 py-1 text-sm text-violet-300 transition hover:bg-violet-500/10"
+                    >
+                      Detail
+                    </Link>
                     <button
                       type="button"
                       disabled={
