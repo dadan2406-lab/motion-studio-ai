@@ -84,7 +84,11 @@ async function fetchProjects(): Promise<ProjectsResult> {
   }
 }
 
-export default function DashboardPage() {
+export default function DashboardClient({
+  userEmail,
+}: {
+  userEmail: string | null;
+}) {
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -369,8 +373,36 @@ export default function DashboardPage() {
         <h1 className="text-4xl font-bold">
           Motion Studio AI Dashboard
         </h1>
-        <LogoutButton />
       </header>
+
+      <section
+        aria-label="Profil pengguna"
+        className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded border border-gray-700 bg-gray-900 p-4"
+      >
+        <div className="flex flex-wrap gap-x-10 gap-y-4">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+              Email
+            </p>
+            <p className="mt-1 break-all text-sm text-white">
+              {userEmail ?? "Email tidak tersedia"}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+              Jumlah Project
+            </p>
+            <p className="mt-1 text-sm font-semibold text-white" aria-live="polite">
+              {isLoadingProjects
+                ? "Memuat..."
+                : projectsError
+                  ? "—"
+                  : projects.length}
+            </p>
+          </div>
+        </div>
+        <LogoutButton />
+      </section>
 
       <p className="mt-4 text-gray-400">
         Buat project motion pertama Anda.

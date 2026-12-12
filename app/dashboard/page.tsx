@@ -17,5 +17,5 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  return <DashboardClient />;
+  return <DashboardClient userEmail={user.email ?? null} />;
 }
