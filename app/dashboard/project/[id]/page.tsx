@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "../../logout-button";
@@ -45,11 +46,11 @@ async function fetchProject(id: string): Promise<ProjectResult> {
   } = await supabase.auth.getUser();
 
   if (userError) {
-    return { project: null, error: `Project gagal dimuat: ${userError.message}` };
+    throw userError;
   }
 
   if (!user) {
-    return { project: null, error: "Silakan login untuk melihat project." };
+    redirect("/login");
   }
 
   const { data, error } = await supabase
