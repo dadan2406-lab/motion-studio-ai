@@ -5,11 +5,13 @@ import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "./logout-button";
+import { VisualPromptGenerator } from "./visual-prompt-generator";
 
 type StoryboardScene = {
   scene: number;
   title: string;
   description: string;
+  visual_prompt?: string;
 };
 
 type Project = {
@@ -32,7 +34,9 @@ function parseStoryboard(value: Json | null): StoryboardScene[] {
       !Array.isArray(scene) &&
       typeof scene.scene === "number" &&
       typeof scene.title === "string" &&
-      typeof scene.description === "string",
+      typeof scene.description === "string" &&
+      (scene.visual_prompt === undefined ||
+        typeof scene.visual_prompt === "string"),
   );
 }
 
@@ -491,6 +495,19 @@ export default function DashboardClient({
                     <p className="mt-1 whitespace-pre-wrap text-sm text-gray-300">
                       {scene.description}
                     </p>
+                    <VisualPromptGenerator
+                      projectId={editingProject.id}
+                      scene={scene}
+                      onSaved={(storyboard) =>
+                        setProjects((currentProjects) =>
+                          currentProjects.map((project) =>
+                            project.id === editingProject.id
+                              ? { ...project, storyboard }
+                              : project,
+                          ),
+                        )
+                      }
+                    />
                   </li>
                 ))}
               </ol>

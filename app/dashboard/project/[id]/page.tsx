@@ -3,11 +3,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "../../logout-button";
+import { VisualPromptGenerator } from "../../visual-prompt-generator";
 
 type StoryboardScene = {
   scene: number;
   title: string;
   description: string;
+  visual_prompt?: string;
 };
 
 type Project = {
@@ -34,7 +36,9 @@ function parseStoryboard(value: Json | null): StoryboardScene[] {
       !Array.isArray(scene) &&
       typeof scene.scene === "number" &&
       typeof scene.title === "string" &&
-      typeof scene.description === "string",
+      typeof scene.description === "string" &&
+      (scene.visual_prompt === undefined ||
+        typeof scene.visual_prompt === "string"),
   );
 }
 
@@ -134,6 +138,10 @@ export default async function ProjectDetailPage({
                     <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">
                       {scene.description}
                     </p>
+                    <VisualPromptGenerator
+                      projectId={result.project.id}
+                      scene={scene}
+                    />
                   </li>
                 ))}
               </ol>
