@@ -40,6 +40,24 @@ function parseStoryboard(value: Json | null): StoryboardScene[] {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStoryboard(value: unknown): value is StoryboardScene[] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(
+      (scene, index) =>
+        isRecord(scene) &&
+        scene.scene === index + 1 &&
+        typeof scene.title === "string" &&
+        typeof scene.description === "string",
+    )
+  );
+}
+
 type ProjectsResult =
   | { data: Project[]; error: null }
   | { data: null; error: string };
@@ -253,55 +271,36 @@ export default function DashboardClient({
     setStoryboardMessage("Menyusun storyboard...");
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+      const response = await fetch("/api/storyboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: editingProjectId,
+          title,
+          prompt: normalizedPrompt,
+        }),
+      });
 
-      if (userError) {
-        throw userError;
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Server mengembalikan response yang tidak valid.");
       }
 
-      if (!user) {
-        throw new Error("Silakan login untuk membuat storyboard.");
+      if (!response.ok) {
+        const message =
+          isRecord(result) && typeof result.error === "string"
+            ? result.error
+            : `Storyboard gagal dibuat (status ${response.status}).`;
+        throw new Error(message);
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 800));
-
-      const storyboard: StoryboardScene[] = [
-        {
-          scene: 1,
-          title: "Scene 1",
-          description: `Opening shot memperkenalkan suasana dan elemen utama dari ide: ${normalizedPrompt}`,
-        },
-        {
-          scene: 2,
-          title: "Scene 2",
-          description: `Kamera mengikuti aksi utama dari prompt "${normalizedPrompt}" dengan gerakan yang dinamis.`,
-        },
-        {
-          scene: 3,
-          title: "Scene 3",
-          description:
-            "Adegan ditutup dengan komposisi hero yang kuat, lalu kamera menjauh perlahan untuk akhir sinematik.",
-        },
-      ];
-
-      const { data, error } = await supabase
-        .from("projects")
-        .update({ title, prompt: normalizedPrompt, storyboard })
-        .eq("id", editingProjectId)
-        .eq("user_id", user.id)
-        .select("id")
-        .maybeSingle();
-
-      if (error) {
-        throw error;
+      if (!isRecord(result) || !isStoryboard(result.storyboard)) {
+        throw new Error("Server tidak mengembalikan tiga scene yang valid.");
       }
 
-      if (!data) {
-        throw new Error("Project tidak ditemukan atau tidak dapat diperbarui.");
-      }
+      const storyboard = result.storyboard;
 
       setPrompt(normalizedPrompt);
       setProjects((currentProjects) =>
@@ -311,12 +310,12 @@ export default function DashboardClient({
             : project,
         ),
       );
-      setStoryboardMessage("Storyboard berhasil dibuat dan disimpan.");
+      setStoryboardMessage("Storyboard berhasil dibuat dengan OpenAI dan disimpan.");
     } catch (error) {
       setStoryboardError(
         error instanceof Error
-          ? `Storyboard gagal disimpan: ${error.message}`
-          : "Storyboard gagal disimpan.",
+          ? `Storyboard gagal dibuat: ${error.message}`
+          : "Storyboard gagal dibuat. Coba lagi.",
       );
       setStoryboardMessage("");
     } finally {
