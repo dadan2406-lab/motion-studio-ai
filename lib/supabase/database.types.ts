@@ -81,6 +81,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      subscriptions: {
+        Row: {
+          user_id: string;
+          plan: string;
+          status: string;
+        };
+        Insert: {
+          user_id: string;
+          plan: string;
+          status: string;
+        };
+        Update: {
+          user_id?: string;
+          plan?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
