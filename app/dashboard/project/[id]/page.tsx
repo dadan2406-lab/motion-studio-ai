@@ -5,6 +5,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import { LogoutButton } from "../../logout-button";
 import { VisualPromptGenerator } from "../../visual-prompt-generator";
 import { ExportStoryboardPdf } from "../../export-storyboard-pdf";
+import { ExportProjectJson } from "../../export-project-json";
 
 type StoryboardScene = {
   scene: number;
@@ -106,7 +107,10 @@ export default async function ProjectDetailPage({
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
           {result.project && (
-            <ExportStoryboardPdf projectId={result.project.id} />
+            <>
+              <ExportStoryboardPdf projectId={result.project.id} />
+              <ExportProjectJson projectId={result.project.id} />
+            </>
           )}
           <LogoutButton />
         </div>
