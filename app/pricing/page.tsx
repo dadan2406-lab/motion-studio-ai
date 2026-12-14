@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import UpgradeProButton from "./upgrade-pro-button";
 
 export const metadata: Metadata = {
   title: "Pricing | Motion Studio AI",
@@ -117,19 +118,7 @@ export default function PricingPage() {
               </ul>
 
               {plan.featured ? (
-                <div className="mt-8">
-                  <button
-                    type="button"
-                    disabled
-                    title="Upgrade Pro belum tersedia"
-                    className="w-full cursor-not-allowed rounded-xl border border-violet-300/20 bg-violet-500/20 px-5 py-3 text-sm font-semibold text-violet-100/60"
-                  >
-                    Upgrade ke Pro
-                  </button>
-                  <p className="mt-3 text-center text-xs text-white/35">
-                    Upgrade belum tersedia.
-                  </p>
-                </div>
+                <UpgradeProButton />
               ) : (
                 <Link
                   href="/dashboard"

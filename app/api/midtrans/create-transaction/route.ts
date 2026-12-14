@@ -1,0 +1,130 @@
+import { createClient } from "@/lib/supabase/server";
+
+const TRANSACTION_AMOUNT = 99000;
+const MIDTRANS_SNAP_URL =
+  "https://app.sandbox.midtrans.com/snap/v1/transactions";
+
+function errorResponse(message: string, status: number) {
+  return Response.json({ error: message }, { status });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function POST() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+
+  if (userError) {
+    return errorResponse(
+      `Gagal memverifikasi sesi pengguna: ${userError.message}`,
+      500,
+    );
+  }
+
+  if (!user) {
+    return errorResponse("Silakan login untuk membuat transaksi.", 401);
+  }
+
+  const email = user.email?.trim();
+  if (!email) {
+    return errorResponse("Email pengguna tidak tersedia.", 400);
+  }
+
+  const serverKey = process.env.MIDTRANS_SERVER_KEY;
+  if (!serverKey) {
+    return errorResponse(
+      "MIDTRANS_SERVER_KEY belum dikonfigurasi di environment server.",
+      500,
+    );
+  }
+
+  let timestamp = Date.now();
+  let orderId = "";
+  let paymentLogSaved = false;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    orderId = `PRO-${timestamp}`;
+    timestamp += 1;
+
+    const { error: paymentLogError } = await supabase
+      .from("payment_logs")
+      .insert({
+        user_id: user.id,
+        order_id: orderId,
+        amount: TRANSACTION_AMOUNT,
+        status: "pending",
+      });
+
+    if (!paymentLogError) {
+      paymentLogSaved = true;
+      break;
+    }
+
+    if (paymentLogError.code !== "23505") {
+      return errorResponse(
+        `Gagal menyimpan log pembayaran: ${paymentLogError.message}`,
+        500,
+      );
+    }
+  }
+
+  if (!paymentLogSaved) {
+    return errorResponse(
+      "Gagal membuat order_id unik. Silakan coba lagi.",
+      500,
+    );
+  }
+
+  let midtransResponse: Response;
+  try {
+    midtransResponse = await fetch(MIDTRANS_SNAP_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        transaction_details: {
+          order_id: orderId,
+          gross_amount: TRANSACTION_AMOUNT,
+        },
+        customer_details: { email },
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    return errorResponse("Tidak dapat menghubungi Midtrans Sandbox.", 502);
+  }
+
+  let midtransResult: unknown;
+  try {
+    midtransResult = await midtransResponse.json();
+  } catch {
+    return errorResponse(
+      "Midtrans mengembalikan response yang tidak dapat dibaca.",
+      502,
+    );
+  }
+
+  if (!midtransResponse.ok) {
+    return errorResponse(
+      `Midtrans gagal membuat transaksi (status ${midtransResponse.status}).`,
+      502,
+    );
+  }
+
+  if (!isRecord(midtransResult) || typeof midtransResult.token !== "string") {
+    return errorResponse("Midtrans tidak mengembalikan Snap token.", 502);
+  }
+
+  return Response.json({
+    snapToken: midtransResult.token,
+    orderId,
+  });
+}

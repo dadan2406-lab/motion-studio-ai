@@ -81,6 +81,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      payment_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          order_id: string;
+          amount: number;
+          status: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          order_id: string;
+          amount: number;
+          status?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          order_id?: string;
+          amount?: number;
+          status?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       subscriptions: {
         Row: {
           user_id: string;

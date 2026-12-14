@@ -22,6 +22,15 @@ create table if not exists public.projects (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.payment_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  order_id text not null unique,
+  amount integer not null check (amount > 0),
+  status text not null default 'pending',
+  created_at timestamptz not null default now()
+);
+
 create index if not exists motions_user_created_at_idx
   on public.motions (user_id, created_at desc);
 create index if not exists projects_user_created_at_idx
@@ -30,10 +39,12 @@ create index if not exists projects_user_created_at_idx
 alter table public.profiles enable row level security;
 alter table public.motions enable row level security;
 alter table public.projects enable row level security;
+alter table public.payment_logs enable row level security;
 
 grant select, update on public.profiles to authenticated;
 grant select, insert, delete on public.motions to authenticated;
 grant select, insert, update, delete on public.projects to authenticated;
+grant insert on public.payment_logs to authenticated;
 
 drop policy if exists "Users can view their own profile" on public.profiles;
 create policy "Users can view their own profile"
@@ -69,6 +80,11 @@ create policy "Users can view their own projects"
 drop policy if exists "Users can create their own projects" on public.projects;
 create policy "Users can create their own projects"
   on public.projects for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can create their own payment logs" on public.payment_logs;
+create policy "Users can create their own payment logs"
+  on public.payment_logs for insert to authenticated
   with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update their own projects" on public.projects;
