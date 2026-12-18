@@ -12,6 +12,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function redactMidtransError(message: string, serverKey: string): string {
+  const encodedCredentials = Buffer.from(`${serverKey}:`).toString("base64");
+  return message
+    .split(serverKey)
+    .join("[REDACTED]")
+    .split(encodedCredentials)
+    .join("[REDACTED]");
+}
+
 export async function POST() {
   const supabase = await createClient();
   const {
@@ -102,19 +111,24 @@ export async function POST() {
     return errorResponse("Tidak dapat menghubungi Midtrans Sandbox.", 502);
   }
 
+  if (!midtransResponse.ok) {
+    const errorBody = await midtransResponse.text();
+    console.error("Midtrans transaction failed", {
+      status: midtransResponse.status,
+      message: redactMidtransError(errorBody, serverKey),
+    });
+    return errorResponse(
+      "Pembayaran belum dapat diproses oleh Midtrans. Silakan coba lagi nanti.",
+      midtransResponse.status,
+    );
+  }
+
   let midtransResult: unknown;
   try {
     midtransResult = await midtransResponse.json();
   } catch {
     return errorResponse(
       "Midtrans mengembalikan response yang tidak dapat dibaca.",
-      502,
-    );
-  }
-
-  if (!midtransResponse.ok) {
-    return errorResponse(
-      `Midtrans gagal membuat transaksi (status ${midtransResponse.status}).`,
       502,
     );
   }
