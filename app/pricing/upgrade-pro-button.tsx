@@ -1,10 +1,31 @@
 "use client";
 
 import { useState } from "react";
+import Script from "next/script";
+
+type SnapCallbacks = {
+  onSuccess: () => void;
+  onPending: () => void;
+  onError: () => void;
+  onClose: () => void;
+};
+
+declare global {
+  interface Window {
+    snap?: {
+      pay: (snapToken: string, callbacks: SnapCallbacks) => void;
+    };
+  }
+}
 
 type TransactionResult = {
   snapToken: string;
   orderId: string;
+};
+
+type PaymentFeedback = {
+  status: "info" | "success" | "pending" | "error";
+  message: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -24,14 +45,15 @@ function isTransactionResult(value: unknown): value is TransactionResult {
 export default function UpgradeProButton() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [transaction, setTransaction] = useState<TransactionResult | null>(
-    null,
-  );
+  const [paymentFeedback, setPaymentFeedback] =
+    useState<PaymentFeedback | null>(null);
+  const [isSnapReady, setIsSnapReady] = useState(false);
+  const clientKey = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY;
 
   async function createTransaction() {
     setIsLoading(true);
     setErrorMessage(null);
-    setTransaction(null);
+    setPaymentFeedback(null);
 
     try {
       const response = await fetch("/api/midtrans/create-transaction", {
@@ -57,7 +79,50 @@ export default function UpgradeProButton() {
         throw new Error("Server tidak mengembalikan Snap token yang valid.");
       }
 
-      setTransaction(result);
+      if (!window.snap) {
+        throw new Error("Midtrans Snap belum siap. Silakan coba lagi.");
+      }
+
+      let callbackHandled = false;
+      setPaymentFeedback({
+        status: "info",
+        message: "Popup pembayaran sedang dibuka...",
+      });
+      window.snap.pay(result.snapToken, {
+        onSuccess: () => {
+          callbackHandled = true;
+          setPaymentFeedback({
+            status: "success",
+            message:
+              "Pembayaran berhasil. Paket Pro akan aktif setelah pembayaran diverifikasi oleh Midtrans.",
+          });
+        },
+        onPending: () => {
+          callbackHandled = true;
+          setPaymentFeedback({
+            status: "pending",
+            message:
+              "Pembayaran menunggu penyelesaian. Paket Pro aktif setelah Midtrans mengonfirmasi pembayaran.",
+          });
+        },
+        onError: () => {
+          callbackHandled = true;
+          setPaymentFeedback({
+            status: "error",
+            message:
+              "Pembayaran belum berhasil. Silakan coba lagi atau pilih metode pembayaran lain.",
+          });
+        },
+        onClose: () => {
+          if (!callbackHandled) {
+            setPaymentFeedback({
+              status: "info",
+              message:
+                "Popup pembayaran ditutup. Jika pembayaran sudah dilakukan, status akan diperbarui setelah dikonfirmasi Midtrans.",
+            });
+          }
+        },
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -71,13 +136,37 @@ export default function UpgradeProButton() {
 
   return (
     <div className="mt-8">
+      {clientKey && (
+        <Script
+          src="https://app.sandbox.midtrans.com/snap/snap.js"
+          data-client-key={clientKey}
+          strategy="afterInteractive"
+          onReady={() => setIsSnapReady(true)}
+          onError={() => {
+            setErrorMessage(
+              "Gagal memuat pembayaran Midtrans Sandbox. Silakan muat ulang halaman.",
+            );
+          }}
+        />
+      )}
+
+      {!clientKey && (
+        <p role="alert" className="mb-3 text-center text-xs text-red-300">
+          NEXT_PUBLIC_MIDTRANS_CLIENT_KEY belum dikonfigurasi.
+        </p>
+      )}
+
       <button
         type="button"
         onClick={createTransaction}
-        disabled={isLoading}
+        disabled={isLoading || !clientKey || !isSnapReady}
         className="w-full rounded-xl border border-violet-300/20 bg-violet-500/20 px-5 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/30 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isLoading ? "Membuat token..." : "Upgrade ke Pro"}
+        {isLoading
+          ? "Membuka pembayaran..."
+          : !isSnapReady
+            ? "Memuat Midtrans Sandbox..."
+            : "Upgrade ke Pro"}
       </button>
 
       {errorMessage && (
@@ -86,16 +175,21 @@ export default function UpgradeProButton() {
         </p>
       )}
 
-      {transaction && (
-        <div
-          role="status"
-          className="mt-3 space-y-2 text-center text-xs text-emerald-300"
+      {paymentFeedback && (
+        <p
+          role={paymentFeedback.status === "error" ? "alert" : "status"}
+          className={`mt-3 text-center text-xs ${
+            paymentFeedback.status === "success"
+              ? "text-emerald-300"
+              : paymentFeedback.status === "pending"
+                ? "text-amber-300"
+                : paymentFeedback.status === "error"
+                  ? "text-red-300"
+                  : "text-white/70"
+          }`}
         >
-          <p>Snap token berhasil dibuat untuk order {transaction.orderId}.</p>
-          <code className="block break-all text-white/60">
-            {transaction.snapToken}
-          </code>
-        </div>
+          {paymentFeedback.message}
+        </p>
       )}
     </div>
   );
