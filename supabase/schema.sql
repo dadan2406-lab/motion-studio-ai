@@ -53,6 +53,8 @@ grant select, insert, delete on public.motions to authenticated;
 grant select, insert, update, delete on public.projects to authenticated;
 grant insert on public.payment_logs to authenticated;
 grant select on public.subscriptions to authenticated;
+grant select, update on public.payment_logs to service_role;
+grant select, insert, update on public.subscriptions to service_role;
 
 drop policy if exists "Users can view their own profile" on public.profiles;
 create policy "Users can view their own profile"

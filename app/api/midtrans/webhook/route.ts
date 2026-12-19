@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   }
 
   const notification = payload;
-  const supabase = createSupabaseClient<Database>(
+  const supabaseAdmin = createSupabaseClient<Database>(
     supabaseUrl,
     serviceRoleKey,
     {
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     },
   );
 
-  const { data: payment, error: paymentLookupError } = await supabase
+  const { data: payment, error: paymentLookupError } = await supabaseAdmin
     .from("payment_logs")
     .select("user_id, amount")
     .eq("order_id", notification.order_id)
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
     notification.fraud_status === "accept" &&
     (transactionStatus === "settlement" || transactionStatus === "capture");
 
-  let paymentUpdateQuery = supabase
+  let paymentUpdateQuery = supabaseAdmin
     .from("payment_logs")
     .update({ status: transactionStatus })
     .eq("order_id", notification.order_id);
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
   }
 
   if (isPaid) {
-    const { error: subscriptionError } = await supabase
+    const { error: subscriptionError } = await supabaseAdmin
       .from("subscriptions")
       .upsert(
         {
