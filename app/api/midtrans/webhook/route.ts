@@ -19,6 +19,52 @@ function errorResponse(message: string, status: number) {
   return Response.json({ error: message }, { status });
 }
 
+function getSupabaseProjectRef(url: string): string | null {
+  try {
+    const hostname = new URL(url).hostname;
+    return hostname.endsWith(".supabase.co")
+      ? hostname.slice(0, -".supabase.co".length)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function isServiceRoleKeyForProject(url: string, key: string): boolean {
+  const projectRef = getSupabaseProjectRef(url);
+  const segments = key.split(".");
+
+  if (!projectRef || segments.length !== 3) {
+    return true;
+  }
+
+  try {
+    const claims: unknown = JSON.parse(
+      Buffer.from(segments[1], "base64url").toString("utf8"),
+    );
+
+    if (!isRecord(claims)) {
+      return true;
+    }
+
+    return (
+      (claims.role === undefined || claims.role === "service_role") &&
+      (claims.ref === undefined || claims.ref === projectRef)
+    );
+  } catch {
+    return true;
+  }
+}
+
+function logDatabaseFailure(operation: string, error: unknown) {
+  const code =
+    isRecord(error) && typeof error.code === "string"
+      ? error.code
+      : "unknown";
+
+  console.error(`Midtrans webhook ${operation} failed`, { code });
+}
+
 function hasValidSignature(
   notification: MidtransNotification,
   signatureSecretKey: string,
@@ -65,7 +111,16 @@ export async function POST(request: Request) {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!signatureSecretKey || !supabaseUrl || !serviceRoleKey) {
-    console.error("Midtrans webhook server configuration is incomplete.");
+    console.error("Midtrans webhook configuration is incomplete", {
+      missingMidtransSignatureSecretKey: !signatureSecretKey,
+      missingSupabaseUrl: !supabaseUrl,
+      missingSupabaseServiceRoleKey: !serviceRoleKey,
+    });
+    return errorResponse("Konfigurasi webhook belum lengkap.", 500);
+  }
+
+  if (!isServiceRoleKeyForProject(supabaseUrl, serviceRoleKey)) {
+    console.error("Midtrans webhook Supabase project configuration mismatch.");
     return errorResponse("Konfigurasi webhook belum lengkap.", 500);
   }
 
@@ -73,6 +128,7 @@ export async function POST(request: Request) {
   try {
     payload = await request.json();
   } catch {
+    console.error("Midtrans webhook received invalid JSON.");
     return errorResponse("Notifikasi Midtrans tidak valid.", 400);
   }
 
@@ -80,46 +136,61 @@ export async function POST(request: Request) {
     !isRecord(payload) ||
     !hasValidSignature(payload, signatureSecretKey)
   ) {
+    console.error("Midtrans webhook signature validation failed.");
     return errorResponse("Signature notifikasi Midtrans tidak valid.", 401);
   }
 
   const notification = payload;
-  const supabaseAdmin = createSupabaseClient<Database>(
-    supabaseUrl,
-    serviceRoleKey,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
+  let supabaseAdmin: ReturnType<typeof createSupabaseClient<Database>>;
+  try {
+    supabaseAdmin = createSupabaseClient<Database>(
+      supabaseUrl,
+      serviceRoleKey,
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
       },
-    },
-  );
+    );
+  } catch (error) {
+    logDatabaseFailure("admin client initialization", error);
+    return errorResponse("Gagal menginisialisasi koneksi pembayaran.", 500);
+  }
 
-  const { data: payment, error: paymentLookupError } = await supabaseAdmin
-    .from("payment_logs")
-    .select("user_id, amount")
-    .eq("order_id", notification.order_id)
-    .maybeSingle();
+  let payment: { user_id: string; amount: number } | null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("payment_logs")
+      .select("user_id, amount")
+      .eq("order_id", notification.order_id)
+      .maybeSingle();
 
-  if (paymentLookupError) {
-    console.error("Could not look up Midtrans payment", {
-      error: paymentLookupError.message,
-    });
+    if (error) {
+      logDatabaseFailure("payment lookup", error);
+      return errorResponse("Gagal memverifikasi pembayaran.", 500);
+    }
+    payment = data;
+  } catch (error) {
+    logDatabaseFailure("payment lookup", error);
     return errorResponse("Gagal memverifikasi pembayaran.", 500);
   }
 
   if (!payment || Number(notification.gross_amount) !== payment.amount) {
-    console.error("Midtrans notification does not match a payment record", {
-      orderId: notification.order_id,
-    });
+    console.error(
+      payment
+        ? "Midtrans notification amount does not match payment record."
+        : "Midtrans notification has no matching payment record.",
+    );
     return errorResponse("Transaksi tidak ditemukan.", 404);
   }
 
   const transactionStatus = notification.transaction_status;
   const isPaid =
     notification.status_code === "200" &&
-    notification.fraud_status === "accept" &&
-    (transactionStatus === "settlement" || transactionStatus === "capture");
+    (transactionStatus === "settlement" ||
+      (transactionStatus === "capture" &&
+        notification.fraud_status === "accept"));
 
   let paymentUpdateQuery = supabaseAdmin
     .from("payment_logs")
@@ -130,33 +201,36 @@ export async function POST(request: Request) {
     ? paymentUpdateQuery.neq("status", "settlement")
     : paymentUpdateQuery.not("status", "in", '("capture","settlement")');
 
-  const { error: paymentUpdateError } = await paymentUpdateQuery;
-
-  if (paymentUpdateError) {
-    console.error("Could not update Midtrans payment status", {
-      orderId: notification.order_id,
-      error: paymentUpdateError.message,
-    });
+  try {
+    const { error } = await paymentUpdateQuery;
+    if (error) {
+      logDatabaseFailure("payment status update", error);
+      return errorResponse("Gagal memperbarui status pembayaran.", 500);
+    }
+  } catch (error) {
+    logDatabaseFailure("payment status update", error);
     return errorResponse("Gagal memperbarui status pembayaran.", 500);
   }
 
   if (isPaid) {
-    const { error: subscriptionError } = await supabaseAdmin
-      .from("subscriptions")
-      .upsert(
-        {
-          user_id: payment.user_id,
-          plan: "pro",
-          status: "active",
-        },
-        { onConflict: "user_id" },
-      );
+    try {
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .upsert(
+          {
+            user_id: payment.user_id,
+            plan: "pro",
+            status: "active",
+          },
+          { onConflict: "user_id" },
+        );
 
-    if (subscriptionError) {
-      console.error("Could not activate verified Midtrans subscription", {
-        orderId: notification.order_id,
-        error: subscriptionError.message,
-      });
+      if (error) {
+        logDatabaseFailure("subscription upsert", error);
+        return errorResponse("Gagal memperbarui langganan.", 500);
+      }
+    } catch (error) {
+      logDatabaseFailure("subscription upsert", error);
       return errorResponse("Gagal memperbarui langganan.", 500);
     }
   }
