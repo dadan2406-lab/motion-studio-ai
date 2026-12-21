@@ -14,6 +14,8 @@ Login memakai tautan email (OTP/magic link). Dashboard menyimpan project (nama d
 
 Untuk menerima notifikasi pembayaran, daftarkan URL deployment `/api/midtrans/webhook` sebagai **Payment Notification URL** pada pengaturan Midtrans Sandbox. Endpoint memverifikasi signature menggunakan `MIDTRANS_SIGNATURE_SECRET_KEY` (SHA-512 dari `order_id + status_code + gross_amount + Signature Secret Key`) sebelum mengubah status payment log atau mengaktifkan paket Pro. `MIDTRANS_SERVER_KEY` digunakan untuk autentikasi API Midtrans; key tersebut berbeda dari Signature Secret Key.
 
+Jika webhook tidak tersinkron, administrator dengan email Supabase Auth terverifikasi yang tercantum pada `MIDTRANS_SYNC_ADMIN_EMAILS` (pisahkan beberapa email dengan koma) dapat mengirim `POST /api/admin/midtrans/sync` dengan body `{ "order_id": "..." }`. Endpoint ini mengambil status dari Midtrans Sandbox Status API, memverifikasi order ID, nominal, status, dan fraud status sebelum mengubah payment log atau subscription. Endpoint tidak menerima status pembayaran dari klien. Simpan daftar email dan semua key rahasia hanya di environment server.
+
 ## Pemeriksaan
 
 Gunakan `npm run lint` dan `npm run build`.
