@@ -11,6 +11,7 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
 
   if (error) {
+    console.error("Failed to verify dashboard session:", error);
     throw error;
   }
 
@@ -18,7 +19,22 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const isPro = await isProUser(user.id);
+  let isPro: boolean | null = null;
+  let subscriptionError: string | null = null;
 
-  return <DashboardClient userEmail={user.email ?? null} isPro={isPro} />;
+  try {
+    isPro = await isProUser(user.id, supabase);
+  } catch (subscriptionQueryError) {
+    console.error("Failed to load dashboard subscription:", subscriptionQueryError);
+    subscriptionError =
+      "Status paket tidak dapat diverifikasi. Pembuatan project dinonaktifkan sementara. Coba muat ulang.";
+  }
+
+  return (
+    <DashboardClient
+      userEmail={user.email ?? null}
+      isPro={isPro}
+      subscriptionError={subscriptionError}
+    />
+  );
 }

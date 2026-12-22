@@ -5,14 +5,19 @@ export type CurrentPlan = {
   status: "active" | "inactive";
 };
 
+type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
 const FREE_PLAN: CurrentPlan = {
   plan: "free",
   status: "inactive",
 };
 
-export async function getCurrentPlan(userId: string): Promise<CurrentPlan> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+export async function getCurrentPlan(
+  userId: string,
+  supabaseClient?: SupabaseClient,
+): Promise<CurrentPlan> {
+  const client = supabaseClient ?? (await createClient());
+  const { data, error } = await client
     .from("subscriptions")
     .select("plan, status")
     .eq("user_id", userId)
@@ -32,7 +37,10 @@ export async function getCurrentPlan(userId: string): Promise<CurrentPlan> {
   };
 }
 
-export async function isProUser(userId: string): Promise<boolean> {
-  const currentPlan = await getCurrentPlan(userId);
+export async function isProUser(
+  userId: string,
+  supabaseClient?: SupabaseClient,
+): Promise<boolean> {
+  const currentPlan = await getCurrentPlan(userId, supabaseClient);
   return currentPlan.plan === "pro" && currentPlan.status === "active";
 }

@@ -113,9 +113,11 @@ async function fetchProjects(): Promise<ProjectsResult> {
 export default function DashboardClient({
   userEmail,
   isPro,
+  subscriptionError,
 }: {
   userEmail: string | null;
-  isPro: boolean;
+  isPro: boolean | null;
+  subscriptionError: string | null;
 }) {
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -168,7 +170,7 @@ export default function DashboardClient({
   }
 
   async function saveProject() {
-    if (isSavingProject || isLoadingProjects) {
+    if (isSavingProject || isLoadingProjects || isPro === null) {
       return;
     }
 
@@ -445,7 +447,11 @@ export default function DashboardClient({
         aria-label="Paket dan kuota project"
         className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded border border-gray-700 bg-gray-900 p-4"
       >
-        {isPro ? (
+        {subscriptionError ? (
+          <p className="text-sm text-red-400" role="alert">
+            {subscriptionError}
+          </p>
+        ) : isPro ? (
           <div>
             <p className="font-semibold text-violet-300">Paket Pro Active</p>
             <p className="mt-1 text-sm text-gray-300">Unlimited Projects</p>
@@ -511,6 +517,7 @@ export default function DashboardClient({
             isSavingProject ||
             isUpdatingProject ||
             isGeneratingStoryboard ||
+            (!editingProjectId && isPro === null) ||
             (!editingProjectId && isLoadingProjects) ||
             (!editingProjectId &&
               !isPro &&

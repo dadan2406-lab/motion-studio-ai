@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   let isPro: boolean;
   try {
-    isPro = await isProUser(user.id);
+    isPro = await isProUser(user.id, supabase);
   } catch (error) {
     console.error("Failed to check project creator subscription:", error);
     return errorResponse("Paket pengguna gagal diperiksa. Coba lagi.", 500);
