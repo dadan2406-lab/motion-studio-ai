@@ -1,4 +1,8 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import {
+  getMidtransSyncAdminEmails,
+  isMidtransSyncAdmin,
+} from "@/lib/midtrans-sync-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -16,12 +20,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function errorResponse(message: string, status: number, stage: string) {
+function errorResponse(
+  message: string,
+  status: number,
+  stage: string,
+  outcome?: "pending",
+) {
   console.error("Midtrans payment sync failed", {
     stage,
     httpStatus: status,
   });
-  return Response.json({ error: message }, { status });
+  return Response.json(
+    { error: message, ...(outcome ? { outcome } : {}) },
+    { status },
+  );
 }
 
 function getSupabaseProjectRef(url: string): string | null {
@@ -96,10 +108,7 @@ export async function POST(request: Request) {
     }
 
     stage = "admin_authorization";
-    const adminEmails = (process.env.MIDTRANS_SYNC_ADMIN_EMAILS ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean);
+    const adminEmails = getMidtransSyncAdminEmails();
 
     if (adminEmails.length === 0) {
       return errorResponse(
@@ -109,11 +118,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (
-      !user.email ||
-      !user.email_confirmed_at ||
-      !adminEmails.includes(user.email.trim().toLowerCase())
-    ) {
+    if (!isMidtransSyncAdmin(user, adminEmails)) {
       return errorResponse("Akses administrator diperlukan.", 403, stage);
     }
 
@@ -271,6 +276,7 @@ export async function POST(request: Request) {
         "Midtrans belum mengonfirmasi pembayaran.",
         409,
         "status_code_validation",
+        transaction.transaction_status === "pending" ? "pending" : undefined,
       );
     }
 
@@ -282,6 +288,7 @@ export async function POST(request: Request) {
         "Status transaksi belum menunjukkan pembayaran berhasil.",
         409,
         "transaction_status_validation",
+        transaction.transaction_status === "pending" ? "pending" : undefined,
       );
     }
 
