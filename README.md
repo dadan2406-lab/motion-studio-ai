@@ -6,7 +6,7 @@ Aplikasi Next.js untuk menyimpan dan mengelola prompt motion dengan autentikasi 
 
 1. Pasang dependensi dengan `npm install`.
 2. Salin `.env.example` menjadi `.env.local`, lalu isi URL project Supabase, publishable/anon key, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, Midtrans Sandbox Server Key, Signature Secret Key, dan Client Key. Pastikan service role key berasal dari project yang sama dengan URL Supabase. Simpan semua key rahasia tanpa prefix `NEXT_PUBLIC_`; hanya Client Key Midtrans yang menggunakan prefix tersebut.
-3. Jalankan SQL di `supabase/schema.sql` melalui **Supabase Dashboard → SQL Editor**. SQL ini membuat tabel `subscriptions` yang diperbarui oleh webhook setelah pembayaran terverifikasi.
+3. Jalankan SQL di `supabase/schema.sql` melalui **Supabase Dashboard → SQL Editor**. Jika database sudah dibuat sebelumnya, jalankan kembali SQL terbaru agar trigger batas project juga terpasang. SQL ini membuat tabel `subscriptions` yang diperbarui oleh webhook setelah pembayaran terverifikasi; trigger database membatasi paket Free hingga 3 project secara aman terhadap permintaan bersamaan, sedangkan Pro Active tidak dibatasi.
 4. Di **Authentication → URL Configuration**, tambahkan `http://localhost:3000/auth/callback` ke daftar Redirect URLs. Tambahkan URL deployment Vercel saat deploy.
 5. Jalankan `npm run dev`, lalu buka [http://localhost:3000](http://localhost:3000).
 

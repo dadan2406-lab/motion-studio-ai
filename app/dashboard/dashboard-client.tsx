@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import type { Json } from "@/lib/supabase/database.types";
+import {
+  FREE_PROJECT_LIMIT,
+  FREE_PROJECT_LIMIT_MESSAGE,
+} from "@/lib/project-limits";
 import { LogoutButton } from "./logout-button";
 import { VisualPromptGenerator } from "./visual-prompt-generator";
 
@@ -108,14 +112,19 @@ async function fetchProjects(): Promise<ProjectsResult> {
 
 export default function DashboardClient({
   userEmail,
+  isPro,
 }: {
   userEmail: string | null;
+  isPro: boolean;
 }) {
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState("");
+  const [isSavingProject, setIsSavingProject] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -159,32 +168,55 @@ export default function DashboardClient({
   }
 
   async function saveProject() {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      alert("Silakan login terlebih dahulu");
+    if (isSavingProject || isLoadingProjects) {
       return;
     }
 
-    const { error } = await supabase.from("projects").insert({
-      title,
-      prompt,
-      storyboard: [],
-      user_id: user.id,
-    });
+    setIsSavingProject(true);
+    setSaveMessage("Menyimpan project...");
+    setSaveError("");
 
-    if (error) {
-      alert(error.message);
-      return;
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, prompt }),
+      });
+
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Server mengembalikan response yang tidak valid.");
+      }
+
+      if (!response.ok) {
+        const message =
+          isRecord(result) && typeof result.error === "string"
+            ? result.error
+            : `Project gagal disimpan (status ${response.status}).`;
+        setSaveError(message);
+        setSaveMessage("");
+        if (response.status === 409) {
+          await refreshProjects();
+        }
+        return;
+      }
+
+      setTitle("");
+      setPrompt("");
+      await refreshProjects();
+      setSaveMessage("Project berhasil disimpan.");
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? `Project gagal disimpan: ${error.message}`
+          : "Project gagal disimpan. Coba lagi.",
+      );
+      setSaveMessage("");
+    } finally {
+      setIsSavingProject(false);
     }
-
-    alert("Project berhasil disimpan!");
-
-    setTitle("");
-    setPrompt("");
-    await refreshProjects();
   }
 
   function editProject(project: Project) {
@@ -193,6 +225,8 @@ export default function DashboardClient({
     setEditingProjectId(project.id);
     setStoryboardError("");
     setStoryboardMessage("");
+    setSaveMessage("");
+    setSaveError("");
   }
 
   function cancelEdit() {
@@ -407,6 +441,48 @@ export default function DashboardClient({
         <LogoutButton />
       </section>
 
+      <section
+        aria-label="Paket dan kuota project"
+        className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded border border-gray-700 bg-gray-900 p-4"
+      >
+        {isPro ? (
+          <div>
+            <p className="font-semibold text-violet-300">Paket Pro Active</p>
+            <p className="mt-1 text-sm text-gray-300">Unlimited Projects</p>
+          </div>
+        ) : (
+          <>
+            <div>
+              <p className="font-semibold text-white">
+                Project digunakan:{" "}
+                {isLoadingProjects
+                  ? "Memuat..."
+                  : projectsError
+                    ? "—"
+                    : `${projects.length}/${FREE_PROJECT_LIMIT}`}
+              </p>
+              {!isLoadingProjects &&
+                !projectsError &&
+                projects.length >= FREE_PROJECT_LIMIT && (
+                  <p className="mt-2 max-w-xl text-sm text-amber-300">
+                    {FREE_PROJECT_LIMIT_MESSAGE}
+                  </p>
+                )}
+            </div>
+            {!isLoadingProjects &&
+              !projectsError &&
+              projects.length >= FREE_PROJECT_LIMIT && (
+                <Link
+                  href="/pricing"
+                  className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-500"
+                >
+                  Upgrade ke Pro
+                </Link>
+              )}
+          </>
+        )}
+      </section>
+
       <p className="mt-4 text-gray-400">
         Buat project motion pertama Anda.
       </p>
@@ -417,7 +493,7 @@ export default function DashboardClient({
           placeholder="Nama Project"
           className="w-full rounded border border-gray-700 bg-gray-900 p-3"
           value={title}
-          disabled={isGeneratingStoryboard}
+          disabled={isGeneratingStoryboard || isSavingProject}
           onChange={(e) => setTitle(e.target.value)}
         />
 
@@ -425,22 +501,42 @@ export default function DashboardClient({
           placeholder="Masukkan prompt motion..."
           className="w-full rounded border border-gray-700 bg-gray-900 p-3 h-40"
           value={prompt}
-          disabled={isGeneratingStoryboard}
+          disabled={isGeneratingStoryboard || isSavingProject}
           onChange={(e) => setPrompt(e.target.value)}
         />
 
         <button
           type="button"
-          disabled={isUpdatingProject || isGeneratingStoryboard}
-          className="rounded bg-blue-600 px-6 py-3 hover:bg-blue-700"
+          disabled={
+            isSavingProject ||
+            isUpdatingProject ||
+            isGeneratingStoryboard ||
+            (!editingProjectId && isLoadingProjects) ||
+            (!editingProjectId &&
+              !isPro &&
+              projects.length >= FREE_PROJECT_LIMIT)
+          }
+          className="rounded bg-blue-600 px-6 py-3 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => void (editingProjectId ? updateProject() : saveProject())}
         >
-          {isUpdatingProject
-            ? "Memperbarui..."
-            : editingProjectId
-              ? "Update Project"
-              : "Simpan Project"}
+          {isSavingProject
+            ? "Menyimpan..."
+            : isUpdatingProject
+              ? "Memperbarui..."
+              : editingProjectId
+                ? "Update Project"
+                : "Simpan Project"}
         </button>
+        {saveMessage && (
+          <p className="text-sm text-emerald-400" role="status">
+            {saveMessage}
+          </p>
+        )}
+        {saveError && (
+          <p className="text-sm text-red-400" role="alert">
+            {saveError}
+          </p>
+        )}
         {editingProjectId && (
           <button
             type="button"

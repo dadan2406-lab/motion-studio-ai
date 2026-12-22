@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isProUser } from "@/lib/subscription";
 import DashboardClient from "./dashboard-client";
 
 export default async function DashboardPage() {
@@ -17,5 +18,7 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  return <DashboardClient userEmail={user.email ?? null} />;
+  const isPro = await isProUser(user.id);
+
+  return <DashboardClient userEmail={user.email ?? null} isPro={isPro} />;
 }
