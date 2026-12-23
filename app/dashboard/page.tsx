@@ -10,13 +10,13 @@ export default async function DashboardPage() {
     error,
   } = await supabase.auth.getUser();
 
+  if (!user) {
+    redirect("/login");
+  }
+
   if (error) {
     console.error("Failed to verify dashboard session:", error);
     throw error;
-  }
-
-  if (!user) {
-    redirect("/login");
   }
 
   let isPro: boolean | null = null;

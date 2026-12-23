@@ -19,8 +19,7 @@ export function LogoutButton() {
         throw signOutError;
       }
 
-      router.replace("/");
-      router.refresh();
+      router.replace("/login");
     } catch (signOutError) {
       setError(
         signOutError instanceof Error
