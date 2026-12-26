@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isProUser } from "@/lib/subscription";
 
 type StoryboardScene = {
   scene: number;
@@ -138,6 +139,24 @@ export async function POST(request: Request) {
 
   if (!project) {
     return errorResponse("Project tidak ditemukan.", 404);
+  }
+
+  let isPro: boolean;
+  try {
+    isPro = await isProUser(user.id, supabase);
+  } catch (error) {
+    console.error("Failed to check storyboard subscription:", error);
+    return errorResponse(
+      "Paket pengguna gagal diperiksa. Coba lagi.",
+      500,
+    );
+  }
+
+  if (!isPro) {
+    return errorResponse(
+      "AI Storyboard hanya tersedia untuk paket Pro Active. Upgrade ke Pro untuk menggunakan fitur ini.",
+      403,
+    );
   }
 
   const apiKey = process.env.OPENAI_API_KEY;

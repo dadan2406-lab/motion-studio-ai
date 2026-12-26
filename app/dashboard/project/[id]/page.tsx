@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
+import { isProUser } from "@/lib/subscription";
 import { LogoutButton } from "../../logout-button";
 import { VisualPromptGenerator } from "../../visual-prompt-generator";
 import { ExportStoryboardPdf } from "../../export-storyboard-pdf";
@@ -23,8 +24,18 @@ type Project = {
 };
 
 type ProjectResult =
-  | { project: Project; error: null }
-  | { project: null; error: string };
+  | {
+      project: Project;
+      error: null;
+      isPro: boolean | null;
+      subscriptionError: string | null;
+    }
+  | {
+      project: null;
+      error: string;
+      isPro: null;
+      subscriptionError: null;
+    };
 
 function parseStoryboard(value: Json | null): StoryboardScene[] {
   if (!Array.isArray(value)) {
@@ -67,11 +78,31 @@ async function fetchProject(id: string): Promise<ProjectResult> {
     .maybeSingle();
 
   if (error) {
-    return { project: null, error: `Project gagal dimuat: ${error.message}` };
+    return {
+      project: null,
+      error: `Project gagal dimuat: ${error.message}`,
+      isPro: null,
+      subscriptionError: null,
+    };
   }
 
   if (!data) {
-    return { project: null, error: "Project tidak ditemukan." };
+    return {
+      project: null,
+      error: "Project tidak ditemukan.",
+      isPro: null,
+      subscriptionError: null,
+    };
+  }
+
+  let isPro: boolean | null = null;
+  let subscriptionError: string | null = null;
+  try {
+    isPro = await isProUser(user.id, supabase);
+  } catch (error) {
+    console.error("Failed to load project detail subscription:", error);
+    subscriptionError =
+      "Status paket tidak dapat diverifikasi. Fitur Pro dikunci sementara.";
   }
 
   return {
@@ -80,6 +111,8 @@ async function fetchProject(id: string): Promise<ProjectResult> {
       storyboard: parseStoryboard(data.storyboard),
     },
     error: null,
+    isPro,
+    subscriptionError,
   };
 }
 
@@ -108,7 +141,11 @@ export default async function ProjectDetailPage({
         <div className="flex flex-wrap items-center justify-end gap-3">
           {result.project && (
             <>
-              <ExportStoryboardPdf projectId={result.project.id} />
+              <ExportStoryboardPdf
+                projectId={result.project.id}
+                isPro={result.isPro}
+                subscriptionError={result.subscriptionError}
+              />
               <ExportProjectJson projectId={result.project.id} />
             </>
           )}
@@ -118,6 +155,28 @@ export default async function ProjectDetailPage({
 
       {result.project ? (
         <article className="mt-8 max-w-3xl space-y-6">
+          <section
+            aria-label="Status paket"
+            className="rounded border border-gray-700 bg-gray-900 p-4"
+          >
+            {result.isPro ? (
+              <p className="font-semibold text-violet-300">Paket Pro Active</p>
+            ) : result.subscriptionError ? (
+              <p className="text-sm text-red-400" role="alert">
+                {result.subscriptionError}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-gray-300">Paket Free</p>
+                <Link
+                  href="/pricing"
+                  className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold transition hover:bg-violet-500"
+                >
+                  Upgrade ke Pro
+                </Link>
+              </div>
+            )}
+          </section>
           <section className="rounded border border-gray-700 bg-gray-900 p-6">
             <h2 className="text-2xl font-semibold break-words">
               {result.project.title}
@@ -151,6 +210,8 @@ export default async function ProjectDetailPage({
                     <VisualPromptGenerator
                       projectId={result.project.id}
                       scene={scene}
+                      isPro={result.isPro}
+                      subscriptionError={result.subscriptionError}
                     />
                   </li>
                 ))}

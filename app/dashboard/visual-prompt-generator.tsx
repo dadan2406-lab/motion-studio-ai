@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
-import type { Json } from "@/lib/supabase/database.types";
+import Link from "next/link";
 
 type StoryboardScene = {
   scene: number;
@@ -11,11 +10,13 @@ type StoryboardScene = {
   visual_prompt?: string;
 };
 
-function isStoryboardScene(value: Json): value is StoryboardScene {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStoryboardScene(value: unknown): value is StoryboardScene {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
+    isRecord(value) &&
     typeof value.scene === "number" &&
     typeof value.title === "string" &&
     typeof value.description === "string" &&
@@ -24,27 +25,27 @@ function isStoryboardScene(value: Json): value is StoryboardScene {
   );
 }
 
-function parseStoryboard(value: Json[]): StoryboardScene[] {
-  return value.filter(isStoryboardScene);
+function isStoryboard(value: unknown): value is StoryboardScene[] {
+  return Array.isArray(value) && value.every(isStoryboardScene);
 }
 
-function createVisualPrompt(scene: StoryboardScene): string {
-  return [
-    `Create a cinematic visual for scene ${scene.scene}, "${scene.title}".`,
-    `Show: ${scene.description}`,
-    "Composition: clear focal point, balanced framing, and a sense of depth.",
-    "Lighting: atmospheric cinematic lighting with realistic shadows and highlights.",
-    "Style: polished, expressive, high-detail motion design frame; no text or lettering.",
-  ].join("\n");
+function isRecordWithError(
+  value: unknown,
+): value is Record<string, unknown> & { error: string } {
+  return isRecord(value) && typeof value.error === "string";
 }
 
 export function VisualPromptGenerator({
   projectId,
   scene,
+  isPro,
+  subscriptionError,
   onSaved,
 }: {
   projectId: string;
   scene: StoryboardScene;
+  isPro: boolean | null;
+  subscriptionError: string | null;
   onSaved?: (storyboard: StoryboardScene[]) => void;
 }) {
   const [visualPrompt, setVisualPrompt] = useState(scene.visual_prompt ?? "");
@@ -56,72 +57,42 @@ export function VisualPromptGenerator({
     setErrorMessage("");
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError) {
-        throw userError;
-      }
-
-      if (!user) {
-        throw new Error("Silakan login untuk membuat visual prompt.");
-      }
-
-      const { data: project, error: projectError } = await supabase
-        .from("projects")
-        .select("storyboard")
-        .eq("id", projectId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (projectError) {
-        throw projectError;
-      }
-
-      if (!project || !Array.isArray(project.storyboard)) {
-        throw new Error("Storyboard project tidak ditemukan.");
-      }
-
-      const targetIndex = project.storyboard.findIndex(
-        (item) => isStoryboardScene(item) && item.scene === scene.scene,
+      const response = await fetch(
+        `/api/projects/${projectId}/visual-prompt`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scene: scene.scene }),
+        },
       );
 
-      if (targetIndex === -1) {
-        throw new Error("Scene tidak ditemukan di storyboard project.");
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Server mengembalikan response yang tidak valid.");
       }
 
-      const targetScene = project.storyboard[targetIndex];
-      if (!isStoryboardScene(targetScene)) {
-        throw new Error("Data scene tidak valid.");
+      if (!response.ok) {
+        throw new Error(
+          isRecordWithError(result)
+            ? result.error
+            : `Visual prompt gagal dibuat (status ${response.status}).`,
+        );
       }
 
-      const generatedPrompt = createVisualPrompt(targetScene);
-      const updatedStoryboard = project.storyboard.map((item, index) =>
-        index === targetIndex && isStoryboardScene(item)
-          ? { ...item, visual_prompt: generatedPrompt }
-          : item,
-      );
-
-      const { data: updatedProject, error: updateError } = await supabase
-        .from("projects")
-        .update({ storyboard: updatedStoryboard })
-        .eq("id", projectId)
-        .eq("user_id", user.id)
-        .select("id")
-        .maybeSingle();
-
-      if (updateError) {
-        throw updateError;
+      if (
+        !isRecord(result) ||
+        typeof result.visualPrompt !== "string" ||
+        !isStoryboard(result.storyboard)
+      ) {
+        throw new Error(
+          "Server mengembalikan data visual prompt yang tidak valid.",
+        );
       }
 
-      if (!updatedProject) {
-        throw new Error("Visual prompt gagal disimpan ke project.");
-      }
-
-      setVisualPrompt(generatedPrompt);
-      onSaved?.(parseStoryboard(updatedStoryboard));
+      setVisualPrompt(result.visualPrompt);
+      onSaved?.(result.storyboard);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -135,14 +106,55 @@ export function VisualPromptGenerator({
 
   return (
     <div className="mt-4">
-      <button
-        type="button"
-        disabled={isGenerating}
-        onClick={() => void generateVisualPrompt()}
-        className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isGenerating ? "Generating..." : "Generate Visual Prompt"}
-      </button>
+      {isPro ? (
+        <button
+          type="button"
+          disabled={isGenerating}
+          onClick={() => void generateVisualPrompt()}
+          className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isGenerating ? "Generating..." : "Generate Visual Prompt"}
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <p
+            className="inline-flex items-center gap-2 text-sm text-amber-300"
+            role={subscriptionError ? "alert" : undefined}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              className="h-4 w-4 shrink-0"
+            >
+              <rect
+                x="4.5"
+                y="8.5"
+                width="11"
+                height="8"
+                rx="1.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M7 8.5V6a3 3 0 0 1 6 0v2.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+            </svg>
+            {subscriptionError ??
+              "Visual Prompt Generator tersedia untuk paket Pro Active."}
+          </p>
+          {!subscriptionError && (
+            <Link
+              href="/pricing"
+              className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold transition hover:bg-violet-500"
+            >
+              Upgrade ke Pro
+            </Link>
+          )}
+        </div>
+      )}
 
       {errorMessage && (
         <p className="mt-3 text-sm text-red-400" role="alert">

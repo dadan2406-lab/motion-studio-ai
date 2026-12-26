@@ -48,6 +48,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function LockedFeature({ children }: { children: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-amber-200">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-4 w-4 shrink-0"
+      >
+        <rect
+          x="4.5"
+          y="8.5"
+          width="11"
+          height="8"
+          rx="1.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M7 8.5V6a3 3 0 0 1 6 0v2.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+      </svg>
+      {children}
+    </span>
+  );
+}
+
 function isStoryboard(value: unknown): value is StoryboardScene[] {
   return (
     Array.isArray(value) &&
@@ -307,15 +336,18 @@ export default function DashboardClient({
     setStoryboardMessage("Menyusun storyboard...");
 
     try {
-      const response = await fetch("/api/storyboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId: editingProjectId,
-          title,
-          prompt: normalizedPrompt,
-        }),
-      });
+      const response = await fetch(
+        isPro ? "/api/storyboard" : "/api/storyboard/template",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId: editingProjectId,
+            title,
+            prompt: normalizedPrompt,
+          }),
+        },
+      );
 
       let result: unknown;
       try {
@@ -346,7 +378,11 @@ export default function DashboardClient({
             : project,
         ),
       );
-      setStoryboardMessage("Storyboard berhasil dibuat dengan OpenAI dan disimpan.");
+      setStoryboardMessage(
+        isPro
+          ? "Storyboard berhasil dibuat dengan OpenAI dan disimpan."
+          : "Storyboard template berhasil dibuat dan disimpan.",
+      );
     } catch (error) {
       setStoryboardError(
         error instanceof Error
@@ -447,27 +483,38 @@ export default function DashboardClient({
         aria-label="Paket dan kuota project"
         className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded border border-gray-700 bg-gray-900 p-4"
       >
-        {subscriptionError ? (
-          <p className="text-sm text-red-400" role="alert">
-            {subscriptionError}
-          </p>
-        ) : isPro ? (
+        {isPro ? (
           <div>
             <p className="font-semibold text-violet-300">Paket Pro Active</p>
             <p className="mt-1 text-sm text-gray-300">Unlimited Projects</p>
+            <p className="mt-2 text-sm text-gray-300">
+              AI Storyboard · Visual Prompt Generator · Export PDF
+            </p>
           </div>
         ) : (
           <>
             <div>
-              <p className="font-semibold text-white">
-                Project digunakan:{" "}
-                {isLoadingProjects
-                  ? "Memuat..."
-                  : projectsError
-                    ? "—"
-                    : `${projects.length}/${FREE_PROJECT_LIMIT}`}
-              </p>
+              {subscriptionError ? (
+                <p className="font-semibold text-red-300" role="alert">
+                  Status paket tidak dapat diverifikasi.
+                </p>
+              ) : (
+                <p className="font-semibold text-white">
+                  Project digunakan:{" "}
+                  {isLoadingProjects
+                    ? "Memuat..."
+                    : projectsError
+                      ? "—"
+                      : `${projects.length}/${FREE_PROJECT_LIMIT}`}
+                </p>
+              )}
+              {subscriptionError && (
+                <p className="mt-1 text-sm text-red-400" role="alert">
+                  {subscriptionError}
+                </p>
+              )}
               {!isLoadingProjects &&
+                !subscriptionError &&
                 !projectsError &&
                 projects.length >= FREE_PROJECT_LIMIT && (
                   <p className="mt-2 max-w-xl text-sm text-amber-300">
@@ -475,16 +522,19 @@ export default function DashboardClient({
                   </p>
                 )}
             </div>
-            {!isLoadingProjects &&
-              !projectsError &&
-              projects.length >= FREE_PROJECT_LIMIT && (
-                <Link
-                  href="/pricing"
-                  className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-500"
-                >
-                  Upgrade ke Pro
-                </Link>
-              )}
+            <div className="flex flex-col items-start gap-3">
+              <div className="flex flex-wrap gap-4">
+                <LockedFeature>AI Storyboard</LockedFeature>
+                <LockedFeature>Visual Prompt Generator</LockedFeature>
+                <LockedFeature>Export PDF</LockedFeature>
+              </div>
+              <Link
+                href="/pricing"
+                className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-500"
+              >
+                Upgrade ke Pro
+              </Link>
+            </div>
           </>
         )}
       </section>
@@ -564,7 +614,11 @@ export default function DashboardClient({
                 className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => void generateStoryboard()}
               >
-                {isGeneratingStoryboard ? "Generating..." : "Generate Storyboard"}
+                {isGeneratingStoryboard
+                  ? "Generating..."
+                  : isPro
+                    ? "Generate AI Storyboard"
+                    : "Gunakan Storyboard Template"}
               </button>
             </div>
             <p className="mt-2 text-xs text-gray-400">
@@ -600,6 +654,8 @@ export default function DashboardClient({
                     <VisualPromptGenerator
                       projectId={editingProject.id}
                       scene={scene}
+                      isPro={isPro}
+                      subscriptionError={subscriptionError}
                       onSaved={(storyboard) =>
                         setProjects((currentProjects) =>
                           currentProjects.map((project) =>
