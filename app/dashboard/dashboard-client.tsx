@@ -161,6 +161,9 @@ export default function DashboardClient({
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [isUpdatingProject, setIsUpdatingProject] = useState(false);
   const [isGeneratingStoryboard, setIsGeneratingStoryboard] = useState(false);
+  const [storyboardGenerator, setStoryboardGenerator] = useState<
+    "ai" | "template" | null
+  >(null);
   const [storyboardError, setStoryboardError] = useState("");
   const [storyboardMessage, setStoryboardMessage] = useState("");
 
@@ -319,7 +322,7 @@ export default function DashboardClient({
     }
   }
 
-  async function generateStoryboard() {
+  async function generateStoryboard(generator: "ai" | "template") {
     if (!editingProjectId) {
       return;
     }
@@ -332,22 +335,22 @@ export default function DashboardClient({
     }
 
     setIsGeneratingStoryboard(true);
+    setStoryboardGenerator(generator);
     setStoryboardError("");
     setStoryboardMessage("Menyusun storyboard...");
 
     try {
-      const response = await fetch(
-        isPro ? "/api/storyboard" : "/api/storyboard/template",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId: editingProjectId,
-            title,
-            prompt: normalizedPrompt,
-          }),
-        },
-      );
+      const endpoint =
+        generator === "ai" ? "/api/storyboard" : "/api/storyboard/template";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: editingProjectId,
+          title,
+          prompt: normalizedPrompt,
+        }),
+      });
 
       let result: unknown;
       try {
@@ -379,7 +382,7 @@ export default function DashboardClient({
         ),
       );
       setStoryboardMessage(
-        isPro
+        generator === "ai"
           ? "Storyboard berhasil dibuat dengan OpenAI dan disimpan."
           : "Storyboard template berhasil dibuat dan disimpan.",
       );
@@ -392,6 +395,7 @@ export default function DashboardClient({
       setStoryboardMessage("");
     } finally {
       setIsGeneratingStoryboard(false);
+      setStoryboardGenerator(null);
     }
   }
 
@@ -608,21 +612,33 @@ export default function DashboardClient({
           <section className="rounded border border-gray-700 bg-gray-900 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Storyboard tersimpan</h2>
-              <button
-                type="button"
-                disabled={isGeneratingStoryboard || isUpdatingProject}
-                className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => void generateStoryboard()}
-              >
-                {isGeneratingStoryboard
-                  ? "Generating..."
-                  : isPro
-                    ? "Generate AI Storyboard"
+              <div className="flex flex-wrap gap-2">
+                {isPro && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingStoryboard || isUpdatingProject}
+                    className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() => void generateStoryboard("ai")}
+                  >
+                    {storyboardGenerator === "ai"
+                      ? "Generating..."
+                      : "Generate AI Storyboard"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isGeneratingStoryboard || isUpdatingProject}
+                  className="rounded border border-violet-500 px-4 py-2 text-sm font-semibold text-violet-200 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => void generateStoryboard("template")}
+                >
+                  {storyboardGenerator === "template"
+                    ? "Membuat template..."
                     : "Gunakan Storyboard Template"}
-              </button>
+                </button>
+              </div>
             </div>
             <p className="mt-2 text-xs text-gray-400">
-              Generator storyboard saat ini menggunakan simulasi.
+              Template dapat digunakan tanpa layanan AI eksternal.
             </p>
             {storyboardError ? (
               <p className="mt-3 text-sm text-red-400" role="alert">

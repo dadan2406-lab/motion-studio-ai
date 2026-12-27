@@ -110,15 +110,24 @@ export async function POST(request: Request) {
     return scene;
   });
 
-  const { error: updateError } = await supabase
+  const { data: savedProject, error: updateError } = await supabase
     .from("projects")
     .update({ title, prompt, storyboard: scenes })
     .eq("id", projectId)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id")
+    .maybeSingle();
 
   if (updateError) {
     console.error("Failed to save storyboard template:", updateError);
     return errorResponse("Storyboard template gagal disimpan.", 500);
+  }
+
+  if (!savedProject) {
+    return errorResponse(
+      "Storyboard template dibuat, tetapi project tidak dapat diperbarui.",
+      404,
+    );
   }
 
   return Response.json({ storyboard: scenes });
