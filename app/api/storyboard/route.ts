@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
 import { isProUser } from "@/lib/subscription";
+import { getRequestUser } from "@/lib/supabase/request-user";
 
 type StoryboardScene = {
   scene: number;
@@ -79,22 +79,18 @@ function getOpenAIError(value: unknown): string | null {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const auth = await getRequestUser();
 
-  if (userError) {
-    return errorResponse(
-      `Gagal memverifikasi sesi pengguna: ${userError.message}`,
-      500,
-    );
+  if (auth.kind === "error") {
+    console.error("Failed to initialize storyboard authentication:", auth.error);
+    return errorResponse("Layanan autentikasi server tidak tersedia.", 500);
   }
 
-  if (!user) {
+  if (auth.kind === "unauthenticated") {
     return errorResponse("Silakan login untuk membuat storyboard.", 401);
   }
+
+  const { supabase, user } = auth;
 
   let requestBody: unknown;
   try {

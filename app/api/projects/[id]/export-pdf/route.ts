@@ -1,6 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
 import { isProUser } from "@/lib/subscription";
 import { createStoryboardPdf } from "@/lib/storyboard-pdf";
+import { getRequestUser } from "@/lib/supabase/request-user";
 import type { Json } from "@/lib/supabase/database.types";
 
 type StoryboardScene = {
@@ -39,20 +39,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: projectId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const auth = await getRequestUser();
 
-  if (userError) {
-    console.error("Failed to verify PDF export session:", userError);
-    return errorResponse("Gagal memverifikasi sesi pengguna.", 500);
+  if (auth.kind === "error") {
+    console.error("Failed to initialize PDF export authentication:", auth.error);
+    return errorResponse("Layanan autentikasi server tidak tersedia.", 500);
   }
 
-  if (!user) {
+  if (auth.kind === "unauthenticated") {
     return errorResponse("Silakan login untuk mengekspor PDF.", 401);
   }
+
+  const { supabase, user } = auth;
 
   const { data: project, error: projectError } = await supabase
     .from("projects")

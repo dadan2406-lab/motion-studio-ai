@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
 import { isProUser } from "@/lib/subscription";
+import { getRequestUser } from "@/lib/supabase/request-user";
 import type { Json } from "@/lib/supabase/database.types";
 
 type StoryboardScene = {
@@ -63,20 +63,18 @@ export async function POST(
     return errorResponse("Nomor scene tidak valid.", 400);
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  const auth = await getRequestUser();
 
-  if (userError) {
-    console.error("Failed to verify visual prompt session:", userError);
-    return errorResponse("Gagal memverifikasi sesi pengguna.", 500);
+  if (auth.kind === "error") {
+    console.error("Failed to initialize visual prompt authentication:", auth.error);
+    return errorResponse("Layanan autentikasi server tidak tersedia.", 500);
   }
 
-  if (!user) {
+  if (auth.kind === "unauthenticated") {
     return errorResponse("Silakan login untuk membuat visual prompt.", 401);
   }
+
+  const { supabase, user } = auth;
 
   const { data: project, error: projectError } = await supabase
     .from("projects")

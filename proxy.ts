@@ -4,28 +4,45 @@ import type { Database } from "@/lib/supabase/database.types";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export async function proxy(request: NextRequest) {
-  const { url, anonKey } = getSupabaseConfig();
   let response = NextResponse.next({ request });
+  let supabase: ReturnType<typeof createServerClient<Database>>;
 
-  const supabase = createServerClient<Database>(url, anonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
+  try {
+    const { url, anonKey } = getSupabaseConfig();
+    supabase = createServerClient<Database>(url, anonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => {
+            request.cookies.set(name, value);
+          });
+
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) => {
+            response.cookies.set(name, value, options);
+          });
+        },
       },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => {
-          request.cookies.set(name, value);
-        });
+    });
+  } catch (error) {
+    console.error("Failed to initialize Supabase proxy:", error);
+    return NextResponse.json(
+      { error: "Layanan autentikasi server tidak tersedia." },
+      { status: 500 },
+    );
+  }
 
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
-        });
-      },
-    },
-  });
-
-  await supabase.auth.getClaims();
+  try {
+    await supabase.auth.getClaims();
+  } catch (error) {
+    console.error("Failed to refresh Supabase proxy session:", error);
+    return NextResponse.json(
+      { error: "Sesi pengguna gagal diverifikasi." },
+      { status: 500 },
+    );
+  }
   return response;
 }
 

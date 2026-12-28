@@ -19,3 +19,24 @@ Jika webhook tidak tersinkron, administrator dengan email Supabase Auth terverif
 ## Pemeriksaan
 
 Gunakan `npm run lint`, `npx tsc --noEmit`, dan `npm run build`.
+
+### Pengujian keamanan production
+
+Runner terpisah tersedia melalui `npm run test:production-security`. Runner hanya menargetkan `https://motion-studio-ai-sandy.vercel.app` dan meminta `RUN_PRODUCTION_SECURITY_TESTS=1` sebagai pengaman. Tanpa sesi, runner menguji status 401 untuk ketiga endpoint. Dengan sesi akun uji dan ID project yang diizinkan, runner juga menguji GET export PDF untuk Free (403), project milik akun lain (404 atau 403), dan Pro Active (200). Runner tidak mencetak cookie atau isi response.
+
+Atur variabel berikut melalui secret manager atau environment shell sementara; jangan simpan session cookie di repository, file `.env`, log, atau command history:
+
+- `SECURITY_TEST_FREE_COOKIE`: header Cookie sesi akun Free yang aktif.
+- `SECURITY_TEST_FREE_PROJECT_ID`: UUID project milik akun Free.
+- `SECURITY_TEST_PRO_COOKIE`: header Cookie sesi akun Pro Active.
+- `SECURITY_TEST_PRO_PROJECT_ID`: UUID project milik akun Pro.
+- `SECURITY_TEST_OTHER_PROJECT_ID`: UUID project uji yang memang diizinkan tetapi dimiliki akun lain.
+
+Di PowerShell, setelah variabel sesi disediakan secara aman, jalankan:
+
+```powershell
+$env:RUN_PRODUCTION_SECURITY_TESTS = '1'
+npm.cmd run test:production-security
+```
+
+Request POST terautentikasi ke AI Storyboard dan Visual Prompt tidak pernah dikirim ke production: Storyboard dapat memanggil OpenAI berbayar dan menyimpan perubahan, sedangkan Visual Prompt mengubah storyboard. Test runner melaporkan kasus-kasus ini sebagai `BLOCKED`; gunakan mock pada Vitest atau staging dengan provider dan penyimpanan yang di-mock untuk mengujinya. Batas jumlah project Free/Pro dan export JSON juga tidak diuji oleh runner ini karena memerlukan operasi data atau berada di luar tiga route yang diaudit.

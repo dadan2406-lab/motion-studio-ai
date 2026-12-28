@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthSessionMissingError } from "@supabase/supabase-js";
 import { GET as exportPdf } from "../app/api/projects/[id]/export-pdf/route";
 import { POST as generateVisualPrompt } from "../app/api/projects/[id]/visual-prompt/route";
 import { POST as generateStoryboard } from "../app/api/storyboard/route";
@@ -34,6 +35,7 @@ type MockOptions = {
   user: { id: string } | null;
   isPro: boolean;
   project?: Record<string, unknown> | null;
+  userError?: Error | null;
 };
 
 function mockRequest(method: "GET" | "POST", body?: unknown) {
@@ -51,6 +53,7 @@ function mockRequest(method: "GET" | "POST", body?: unknown) {
 function setupMocks({
   user,
   isPro,
+  userError = user ? null : new AuthSessionMissingError(),
   project = {
     id: projectId,
     title: "Project",
@@ -74,7 +77,7 @@ function setupMocks({
   };
   const client = {
     auth: {
-      getUser: async () => ({ data: { user }, error: null }),
+      getUser: async () => ({ data: { user }, error: userError }),
     },
     from: () => query,
   };
@@ -143,6 +146,21 @@ describe.each(endpointCases)("$name", ({ name, invoke }) => {
     const response = await invoke();
 
     expect(response.status).toBe(401);
+    expect(mocks.isProUser).not.toHaveBeenCalled();
+  });
+
+  it("returns a server error when Supabase client configuration is broken", async () => {
+    setupMocks({ user: null, isPro: true });
+    mocks.createClient.mockRejectedValueOnce(
+      new Error("Supabase belum dikonfigurasi."),
+    );
+
+    const response = await invoke();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Layanan autentikasi server tidak tersedia.",
+    });
     expect(mocks.isProUser).not.toHaveBeenCalled();
   });
 
