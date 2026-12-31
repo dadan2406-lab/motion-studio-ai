@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { validateServiceRoleKeyForProject } from "@/lib/supabase/service-role-key";
 
 type MidtransNotification = {
   order_id?: unknown;
@@ -25,43 +26,6 @@ function errorResponse(message: string, status: number, stage: string) {
 
 function logWebhookStage(stage: string) {
   console.info("Midtrans webhook stage", { stage });
-}
-
-function getSupabaseProjectRef(url: string): string | null {
-  try {
-    const hostname = new URL(url).hostname;
-    return hostname.endsWith(".supabase.co")
-      ? hostname.slice(0, -".supabase.co".length)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function isServiceRoleKeyForProject(url: string, key: string): boolean {
-  const projectRef = getSupabaseProjectRef(url);
-  const segments = key.split(".");
-
-  if (!projectRef || segments.length !== 3) {
-    return true;
-  }
-
-  try {
-    const claims: unknown = JSON.parse(
-      Buffer.from(segments[1], "base64url").toString("utf8"),
-    );
-
-    if (!isRecord(claims)) {
-      return true;
-    }
-
-    return (
-      (claims.role === undefined || claims.role === "service_role") &&
-      (claims.ref === undefined || claims.ref === projectRef)
-    );
-  } catch {
-    return true;
-  }
 }
 
 function logDatabaseFailure(stage: string, error: unknown) {
@@ -134,16 +98,6 @@ export async function POST(request: Request) {
     }
     logWebhookStage("configuration_validated");
 
-    stage = "supabase_project_validation";
-    if (!isServiceRoleKeyForProject(supabaseUrl, serviceRoleKey)) {
-      return errorResponse(
-        "Konfigurasi webhook belum lengkap.",
-        500,
-        stage,
-      );
-    }
-    logWebhookStage("supabase_project_validated");
-
     stage = "notification_parsing";
     let payload: unknown;
     try {
@@ -170,6 +124,23 @@ export async function POST(request: Request) {
     }
     const notification = payload;
     logWebhookStage("signature_verified");
+
+    stage = "supabase_project_validation";
+    const keyValidation = await validateServiceRoleKeyForProject(
+      supabaseUrl,
+      serviceRoleKey,
+    );
+    if (!keyValidation.valid) {
+      console.error("Supabase service role key validation failed", {
+        reason: keyValidation.reason,
+      });
+      return errorResponse(
+        "Konfigurasi webhook belum lengkap.",
+        500,
+        stage,
+      );
+    }
+    logWebhookStage("supabase_project_validated");
 
     stage = "supabase_client_initialization";
     let supabaseAdmin: ReturnType<typeof createSupabaseClient<Database>>;
@@ -240,9 +211,13 @@ export async function POST(request: Request) {
     logWebhookStage("payment_validated");
 
     const transactionStatus = notification.transaction_status;
+    const fraudStatusAllowsSettlement =
+      notification.fraud_status === undefined ||
+      notification.fraud_status === "accept";
     const isPaid =
       notification.status_code === "200" &&
-      (transactionStatus === "settlement" ||
+      ((transactionStatus === "settlement" &&
+        fraudStatusAllowsSettlement) ||
         (transactionStatus === "capture" &&
           notification.fraud_status === "accept"));
 

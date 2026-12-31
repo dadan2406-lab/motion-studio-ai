@@ -4,6 +4,7 @@ import {
   isMidtransSyncAdmin,
 } from "@/lib/midtrans-sync-admin";
 import { createClient } from "@/lib/supabase/server";
+import { validateServiceRoleKeyForProject } from "@/lib/supabase/service-role-key";
 import type { Database } from "@/lib/supabase/database.types";
 
 const MIDTRANS_STATUS_URL = "https://api.sandbox.midtrans.com/v2";
@@ -34,43 +35,6 @@ function errorResponse(
     { error: message, ...(outcome ? { outcome } : {}) },
     { status },
   );
-}
-
-function getSupabaseProjectRef(url: string): string | null {
-  try {
-    const hostname = new URL(url).hostname;
-    return hostname.endsWith(".supabase.co")
-      ? hostname.slice(0, -".supabase.co".length)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function isServiceRoleKeyForProject(url: string, key: string): boolean {
-  const projectRef = getSupabaseProjectRef(url);
-  const segments = key.split(".");
-
-  if (!projectRef || segments.length !== 3) {
-    return true;
-  }
-
-  try {
-    const claims: unknown = JSON.parse(
-      Buffer.from(segments[1], "base64url").toString("utf8"),
-    );
-
-    if (!isRecord(claims)) {
-      return true;
-    }
-
-    return (
-      (claims.role === undefined || claims.role === "service_role") &&
-      (claims.ref === undefined || claims.ref === projectRef)
-    );
-  } catch {
-    return true;
-  }
 }
 
 function logDatabaseFailure(stage: string, error: unknown) {
@@ -157,7 +121,14 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isServiceRoleKeyForProject(supabaseUrl, serviceRoleKey)) {
+    const keyValidation = await validateServiceRoleKeyForProject(
+      supabaseUrl,
+      serviceRoleKey,
+    );
+    if (!keyValidation.valid) {
+      console.error("Supabase service role key validation failed", {
+        reason: keyValidation.reason,
+      });
       return errorResponse(
         "Konfigurasi sinkronisasi pembayaran tidak valid.",
         500,
