@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const stagingNotificationUrl =
-  "https://motion-studio-gnvufy1y2-dadan5.vercel.app/api/midtrans/webhook";
+  "https://motion-studio-ai-git-staging-dadan5.vercel.app/api/midtrans/webhook";
 
 beforeEach(() => {
   vi.clearAllMocks();

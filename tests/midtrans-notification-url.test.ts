@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateMidtransNotificationUrl } from "../lib/midtrans-notification-url";
 
 const stagingNotificationUrl =
-  "https://motion-studio-gnvufy1y2-dadan5.vercel.app/api/midtrans/webhook";
+  "https://motion-studio-ai-git-staging-dadan5.vercel.app/api/midtrans/webhook";
 
 describe("validateMidtransNotificationUrl", () => {
   it("accepts the Staging webhook URL", () => {
@@ -19,10 +19,18 @@ describe("validateMidtransNotificationUrl", () => {
     ).toBeNull();
   });
 
+  it("rejects the old Preview deployment URL", () => {
+    expect(
+      validateMidtransNotificationUrl(
+        "https://motion-studio-gnvufy1y2-dadan5.vercel.app/api/midtrans/webhook",
+      ),
+    ).toBeNull();
+  });
+
   it("rejects an HTTP URL", () => {
     expect(
       validateMidtransNotificationUrl(
-        "http://motion-studio-gnvufy1y2-dadan5.vercel.app/api/midtrans/webhook",
+        "http://motion-studio-ai-git-staging-dadan5.vercel.app/api/midtrans/webhook",
       ),
     ).toBeNull();
   });

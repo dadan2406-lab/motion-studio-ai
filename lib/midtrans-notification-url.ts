@@ -1,5 +1,5 @@
 const STAGING_NOTIFICATION_ORIGIN =
-  "https://motion-studio-gnvufy1y2-dadan5.vercel.app";
+  "https://motion-studio-ai-git-staging-dadan5.vercel.app";
 const STAGING_NOTIFICATION_PATH = "/api/midtrans/webhook";
 const STAGING_NOTIFICATION_URL =
   `${STAGING_NOTIFICATION_ORIGIN}${STAGING_NOTIFICATION_PATH}`;
