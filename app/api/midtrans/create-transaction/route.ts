@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { validateMidtransNotificationUrl } from "@/lib/midtrans-notification-url";
 
 const TRANSACTION_AMOUNT = 99000;
 const MIDTRANS_SNAP_URL =
@@ -52,6 +53,16 @@ export async function POST() {
     );
   }
 
+  const notificationUrl = validateMidtransNotificationUrl(
+    process.env.MIDTRANS_NOTIFICATION_URL,
+  );
+  if (!notificationUrl) {
+    return errorResponse(
+      "MIDTRANS_NOTIFICATION_URL harus diatur ke URL webhook Staging yang valid.",
+      500,
+    );
+  }
+
   let timestamp = Date.now();
   let orderId = "";
   let paymentLogSaved = false;
@@ -97,6 +108,7 @@ export async function POST() {
         Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`,
         "Content-Type": "application/json",
         Accept: "application/json",
+        "X-Override-Notification": notificationUrl,
       },
       body: JSON.stringify({
         transaction_details: {
